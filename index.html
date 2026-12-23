@@ -231,6 +231,17 @@ function summary() {
   const value = pos.reduce((s, p) => s + p.value, 0), cost = pos.reduce((s, p) => s + p.cost, 0);
   return { pos, parts, value, cost, total: value + parts.cash };
 }
+// Τόκοι ενός χρόνου. Κάθε επιτόκιο μετράει μόνο για το κομμάτι του υπολοίπου που πέφτει στο κλιμάκιό του.
+const TAX = .15; // φόρος τόκων στην Ελλάδα
+function interest(cash, tiers) {
+  let from = 0, gross = 0;
+  for (const t of tiers || []) {
+    const to = t.upto ?? Infinity;
+    gross += Math.max(0, Math.min(cash, to) - from) * t.rate / 100;
+    from = to;
+  }
+  return { gross, net: gross * (1 - TAX) };
+}
 const months = () => S.wealth_snapshots.map(s => ({ ...s, m: s.month.slice(0, 7), total: Number(s.total) })).sort((a, b) => a.m.localeCompare(b.m));
 
 // Κρατά την αξία του τρέχοντα μήνα. Η τελευταία εικόνα κάθε μήνα μένει για τη σύγκριση.
@@ -393,9 +404,17 @@ function places() {
   const list = S.wealth_platforms.map(p => { const inv = pos.filter(x => x.platform_id === p.id), v = inv.reduce((s, x) => s + x.value, 0); return { p, v, gain: v - inv.reduce((s, x) => s + x.cost, 0), all: v + Number(p.cash) }; }).sort((a, b) => b.all - a.all || a.p.name.localeCompare(b.p.name));
   return `<div class="top"><h1>Πλατφόρμες και λογαριασμοί</h1><button class="link" data-act="editPlace">Νέα</button></div>
     ${list.map(({ p, v, gain, all }) => `<section><div class="head"><h2>${esc(p.name)}</h2><b class="num" style="font-size:20px">${eur(all)}</b></div>
-      <div class="item num"><span class="soft">Επενδύσεις</span><span>${eur(v)}${v ? ` <span class="small ${tone(gain)}">${signed(gain)}</span>` : ''}</span></div>
-      <button class="item num" data-act="editPlace" data-id="${p.id}"><span class="soft">Μετρητά</span><span>${eur(Number(p.cash))} <span class="link" style="margin-left:8px">Αλλαγή</span></span></button></section>`).join('')}
+      ${v ? `<div class="item num"><span class="soft">Επενδύσεις</span><span>${eur(v)} <span class="small ${tone(gain)}">${signed(gain)}</span></span></div>` : ''}
+      <button class="item num" data-act="editPlace" data-id="${p.id}"><span class="soft">Μετρητά</span><span>${eur(Number(p.cash))} <span class="link" style="margin-left:8px">Αλλαγή</span></span></button>
+      ${p.tiers?.length ? interestRow(p) : ''}</section>`).join('')}
     <p class="soft small">Γράψε εδώ και άλλους λογαριασμούς, για παράδειγμα τράπεζα ή μετρητά στο σπίτι.</p>`;
+}
+
+function interestRow(p) {
+  const { net } = interest(Number(p.cash), p.tiers);
+  const rates = p.tiers.map(t => t.rate.toLocaleString('el-GR', { maximumFractionDigits: 3 }) + '%').join(', ');
+  return `<div class="num" style="border-top:1px solid var(--line);padding-top:12px"><div style="display:flex;justify-content:space-between;gap:12px"><span class="soft">Τόκοι περίπου</span><span>${eur(net / 12)} τον μήνα</span></div>
+    <div class="soft small">${eur(net)} τον χρόνο μετά τον φόρο 15%. Επιτόκια: ${rates}.</div></div>`;
 }
 
 // ---------- Φόρμες ----------
@@ -505,13 +524,34 @@ function search(q) {
 }
 
 function placeForm(p) {
-  sheet(p ? esc(p.name) : 'Νέα πλατφόρμα', `<label>Όνομα<input name="name" maxlength="60" value="${esc(p?.name)}"></label>
-    <label>Μετρητά που έχεις εκεί τώρα, σε €<input name="cash" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${p && Number(p.cash) ? inputNum(p.cash) : ''}"></label>` + saveBtn() + delBtn(p));
+  form = { tiers: (p?.tiers || []).map(t => ({ upto: inputNum(t.upto), rate: inputNum(t.rate) })) };
+  const readTiers = () => form.tiers.map((_, i) => ({ upto: val('upto' + i), rate: val('rate' + i) }));
+  const draw = first => {
+    const keep = first ? { name: p?.name || '', cash: p && Number(p.cash) ? inputNum(p.cash) : '' } : { name: val('name'), cash: val('cash') };
+    const n = form.tiers.length;
+    sheet(p ? esc(p.name) : 'Νέα πλατφόρμα', `<label>Όνομα<input name="name" maxlength="60" value="${esc(keep.name)}"></label>
+      <label>Μετρητά που έχεις εκεί τώρα, σε €<input name="cash" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(keep.cash)}"></label>
+      ${n ? '<p class="soft small" style="margin:16px 0 0">Επιτόκιο ανά κλιμάκιο. Το τελευταίο ισχύει για όλο το υπόλοιπο ποσό.</p>' : ''}
+      ${form.tiers.map((t, i) => `<div class="two"><label>${i === n - 1 ? 'Από εκεί και πάνω' : 'Έως €'}<input name="upto${i}" inputmode="decimal" autocomplete="off" ${i === n - 1 ? 'disabled value=""' : `value="${esc(t.upto)}"`}></label>
+        <label>Επιτόκιο % τον χρόνο<input name="rate${i}" inputmode="decimal" autocomplete="off" value="${esc(t.rate)}"></label></div>`).join('')}
+      <div class="top"><button type="button" class="link" style="margin:0" data-act="addTier">${n ? 'Κι άλλο κλιμάκιο' : 'Δίνει τόκο; Βάλε επιτόκιο'}</button>${n ? '<button type="button" class="link" style="margin:0" data-act="dropTier">Αφαίρεση</button>' : ''}</div>` + saveBtn() + delBtn(p));
+  };
+  form.addTier = () => { form.tiers = [...readTiers(), { upto: '', rate: '' }]; draw(); };
+  form.dropTier = () => { form.tiers = readTiers().slice(0, -1); draw(); };
+  draw(true);
   onSave = async () => {
     const name = val('name') || fail('Γράψε ένα όνομα.'), cash = val('cash') ? parseNum(val('cash'), true) : 0;
     if (Number.isNaN(cash)) fail('Το ποσό δεν διαβάζεται. Γράψε το σαν 1250,50.');
     if (S.wealth_platforms.some(x => x.id !== p?.id && x.name === name)) fail('Υπάρχει ήδη πλατφόρμα με αυτό το όνομα.');
-    await save('wealth_platforms', { ...p, name, cash }); await snapshot();
+    let from = 0;
+    const tiers = readTiers().map((t, i, all) => {
+      const rate = parseNum(t.rate), upto = i === all.length - 1 ? null : parseNum(t.upto, true);
+      if (!(rate >= 0 && rate <= 100)) fail('Γράψε κάθε επιτόκιο σαν 1,75.');
+      if (upto !== null && !(upto > from)) fail('Τα ποσά στα κλιμάκια πρέπει να ανεβαίνουν, για παράδειγμα 2000 και μετά 9000.');
+      from = upto;
+      return { upto, rate };
+    });
+    await save('wealth_platforms', { ...p, name, cash, tiers: tiers.length ? tiers : null }); await snapshot();
   };
   onDelete = async () => {
     if (S.wealth_trades.some(t => t.platform_id === p.id)) fail('Δεν σβήνεται, γιατί έχει αγορές. Σβήσε πρώτα τις κινήσεις της.');
@@ -554,7 +594,7 @@ const ACTS = {
   useAsset: id => { form.asset = find('wealth_assets', id); form.draw(); }, clearAsset: () => { form.asset = null; form.manual = false; form.draw(); },
   manualAsset: () => { form.manual = true; form.draw(); }, autoAsset: () => { form.manual = false; form.draw(); },
   logout: async () => { await sb.auth.signOut({ scope: 'local' }); },
-  mode: id => login(id),
+  addTier: () => form.addTier(), dropTier: () => form.dropTier(), mode: id => login(id),
 };
 const fresh = () => { dlg.innerHTML = ''; };
 document.addEventListener('click', e => {
@@ -622,7 +662,7 @@ async function start() {
 }
 
 function demoData() {
-  const P = [['Trade Republic', 1240.5], ['Revolut', 860], ['Snappi', 3500]].map(([name, cash], i) => ({ id: 'p' + i, name, cash }));
+  const P = [['Trade Republic', 1240.5], ['Revolut', 860], ['Snappi', 3500]].map(([name, cash], i) => ({ id: 'p' + i, name, cash, tiers: name === 'Snappi' ? [{ upto: 2000, rate: 1.25 }, { upto: 9000, rate: 1.75 }, { upto: null, rate: 2.25 }] : null }));
   const A = [['etf', 'Vanguard FTSE All-World', 'VWCE.DE', 170.66], ['crypto', 'Bitcoin', 'BTC-EUR', 43700], ['stock', 'Apple', 'AAPL', 320.44]].map(([kind, name, symbol, price], i) => ({ id: 'a' + i, kind, name, symbol, price, price_at: new Date().toISOString() }));
   const T = [], E = [], M = [], cur = thisMonth();
   for (let i = 7; i >= 0; i--) {
