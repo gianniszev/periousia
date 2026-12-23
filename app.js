@@ -13,7 +13,7 @@ const CATS = { // έτσι γράφονται στη βάση, σε κάθε γ�
   expense: ['Σούπερ μάρκετ', 'Σπίτι', 'Λογαριασμοί', 'Μετακινήσεις', 'Φαγητό έξω', 'Υγεία', 'Ψώνια', 'Διασκέδαση', 'Συνδρομές', 'Άλλο'],
   income: ['Μισθός', 'Ενοίκιο', DIVIDENDS, 'Πώληση', 'Δώρο', 'Άλλο'],
 };
-const TABLES = ['wealth_platforms', 'wealth_assets', 'wealth_trades', 'wealth_entries', 'wealth_snapshots'];
+const TABLES = ['wealth_platforms', 'wealth_assets', 'wealth_trades', 'wealth_entries', 'wealth_transfers', 'wealth_snapshots'];
 
 // ---------- Βοηθητικά ----------
 const $ = s => document.querySelector(s);
@@ -68,8 +68,12 @@ const S = Object.fromEntries(TABLES.map(t => [t, []]));
 const ok = ({ data, error }) => { if (error) throw error; return data; };
 const keyOf = t => t === 'wealth_snapshots' ? 'month' : 'id';
 
-// Στη δοκιμή κάνει ό,τι κάνει στη βάση το wealth_move_cash
+// Στη δοκιμή κάνει ό,τι κάνουν στη βάση τα wealth_move_cash και wealth_move_transfer
 function demoCash(t, row, sign) {
+  if (t === 'wealth_transfers' && row) {
+    for (const p of S.wealth_platforms) p.cash = Number(p.cash) + sign * Number(row.amount) * ((p.id === row.to_id) - (p.id === row.from_id));
+    return;
+  }
   const plus = t === 'wealth_entries' ? row?.kind === 'income' : row?.side === 'sell', n = Number(row?.amount ?? row?.total);
   if (!row || !(t === 'wealth_entries' ? row.platform_id : t === 'wealth_trades' && row.moves_cash)) return;
   const p = S.wealth_platforms.find(x => x.id === row.platform_id);
@@ -375,12 +379,17 @@ function money() {
   const sum = (l, k) => l.filter(e => e.kind === k).reduce((s, e) => s + Number(e.amount), 0);
   const list = of(month).sort((a, b) => b.day.localeCompare(a.day)), before = of(addMonth(month, -1));
   const inc = sum(list, 'income'), exp = sum(list, 'expense'), pExp = sum(before, 'expense'), pInc = sum(before, 'income');
+  // οι μεταφορές φαίνονται στη λίστα, αλλά δεν είναι ούτε έσοδα ούτε έξοδα
+  const all = [...list, ...S.wealth_transfers.filter(x => x.day.startsWith(month))].sort((a, b) => b.day.localeCompare(a.day));
   const cats = {};
   for (const e of list) if (e.kind === 'expense') cats[e.category] = (cats[e.category] || 0) + Number(e.amount);
   const top = Object.entries(cats).sort((a, b) => b[1] - a[1]), max = top[0]?.[1];
   const prevName = ton(addMonth(month, -1));
   const versus = (label, now, was) => { const d = now - was, x = eur(Math.abs(d)); return `<div class="small soft num">${Math.abs(d) < .005 ? T`${label}: ίδια με ${prevName}` : d > 0 ? T`${label}: ${x} περισσότερα από ${prevName}` : T`${label}: ${x} λιγότερα από ${prevName}`}</div>`; };
-  const account = e => S.wealth_platforms.find(p => p.id === e.platform_id)?.name;
+  const account = id => S.wealth_platforms.find(p => p.id === id)?.name;
+  const row = (act, e, title, sub, cls, sum) => `<button class="item" data-act="${act}" data-id="${e.id}"><span>${esc(title)}<div class="soft small">${sub.filter(Boolean).map(esc).join(', ')}</div></span><span class="num ${cls}">${sum}</span></button>`;
+  const line = e => e.kind ? row('editEntry', e, T(e.category), [dayName(e.day), account(e.platform_id), e.note], e.kind === 'income' ? 'up' : '', (e.kind === 'income' ? '+' : '-') + eur(Number(e.amount)))
+    : row('editTransfer', e, T`Μεταφορά`, [dayName(e.day), T('{0} προς {1}', account(e.from_id) || '?', account(e.to_id) || '?'), e.note], 'soft', eur(Number(e.amount)));
   return `<div class="top"><h1>${T`Έσοδα και έξοδα`}</h1></div>
     <div class="month"><button class="icon" data-act="month" data-id="-1" aria-label="${T`Προηγούμενος μήνας`}">${icon('prev')}</button><b>${monthName(month)}</b>
       <button class="icon" data-act="month" data-id="1" aria-label="${T`Επόμενος μήνας`}" ${month >= thisMonth() ? 'disabled style="opacity:.3"' : ''}>${icon('next')}</button></div>
@@ -388,7 +397,7 @@ function money() {
       <div><span class="soft small">${T`Έμειναν`}</span><b class="${tone(inc - exp)}">${eur(inc - exp)}</b></div></div>
       ${before.length ? `<div style="margin-top:12px">${versus(T`Έσοδα`, inc, pInc)}${versus(T`Έξοδα`, exp, pExp)}</div>` : ''}</section>
     ${top.length ? `<section><h2>${T`Πού πήγαν`}</h2>${top.map(([c, v]) => `<div class="cat"><div><span>${esc(T(c))}</span><span class="num">${eur(v)}</span></div><div class="meter" style="width:${v / max * 100}%"></div></div>`).join('')}</section>` : ''}
-    ${list.length ? `<section><h2>${T`Κινήσεις`}</h2>${list.map(e => `<button class="item" data-act="editEntry" data-id="${e.id}"><span>${esc(T(e.category))}<div class="soft small">${[dayName(e.day), account(e), e.note].filter(Boolean).map(esc).join(', ')}</div></span><span class="num ${e.kind === 'income' ? 'up' : ''}">${e.kind === 'income' ? '+' : '-'}${eur(Number(e.amount))}</span></button>`).join('')}</section>`
+    ${all.length ? `<section><h2>${T`Κινήσεις`}</h2>${all.map(line).join('')}</section>`
     : `<section class="empty">${T`Δεν υπάρχουν κινήσεις αυτόν τον μήνα.`}<button class="main" data-act="newEntry">${T`Προσθήκη`}</button></section>`}`;
 }
 
@@ -424,6 +433,7 @@ const amount = (n, msg, min = 0) => { const x = parseNum(val(n), true); if (!(x 
 function addMenu() {
   onSave = onDelete = null;
   sheet(T`Τι θέλεις να περάσεις;`, `<button type="button" class="item" data-act="newEntry"><b>${T`Έξοδο ή έσοδο`}</b><span></span></button>
+    <button type="button" class="item" data-act="newTransfer"><b>${T`Μεταφορά μεταξύ λογαριασμών`}</b><span></span></button>
     <button type="button" class="item" data-act="newTrade"><b>${T`Αγορά ή πώληση επένδυσης`}</b><span></span></button>
     <button type="button" class="item" data-act="cashMenu"><b>${T`Υπόλοιπο μετρητών`}</b><span></span></button>`);
 }
@@ -450,6 +460,27 @@ function entryForm(e) {
     await save('wealth_entries', row); await syncCash(); view = 'money'; month = row.day.slice(0, 7);
   };
   onDelete = async () => { await remove('wealth_entries', e.id); await syncCash(); };
+}
+
+function transferForm(x) {
+  if (!x && S.wealth_platforms.length < 2) { toast(T`Χρειάζονται τουλάχιστον δύο λογαριασμοί.`); return; }
+  // λογαριασμός που σβήστηκε μένει κενός, για να αλλάζει η υπόλοιπη μεταφορά χωρίς να πειράζει άλλον
+  const pick = (name, label, id) => `<label>${label}<select name="${name}">
+    <option value="" ${id ? '' : 'selected'} disabled>${T`Διάλεξε λογαριασμό`}</option>
+    ${S.wealth_platforms.map(p => `<option value="${p.id}" ${p.id === id ? 'selected' : ''}>${esc(p.name)} (${eur(Number(p.cash))})</option>`).join('')}</select></label>`;
+  sheet(x ? T`Αλλαγή μεταφοράς` : T`Μεταφορά`, `<label>${T`Ποσό σε €`}<input name="amount" inputmode="decimal" autocomplete="off" placeholder="${zero()}" value="${esc(inputNum(x?.amount))}"></label>
+    ${pick('from', T`Από`, x?.from_id)}${pick('to', T`Προς`, x?.to_id)}
+    <label>${T`Ημερομηνία`}<input name="day" type="date" max="${today()}" value="${x?.day || today()}"></label>
+    <label>${T`Σημείωση (προαιρετικά)`}<input name="note" maxlength="200" value="${esc(x?.note)}"></label>
+    <p class="soft small" style="margin-bottom:0">${T`Αλλάζουν και τα δύο υπόλοιπα. Δεν μετράει ως έσοδο ή έξοδο.`}</p>` + saveBtn() + delBtn(x));
+  onSave = async () => {
+    const n = amount('amount', T`Γράψε ένα ποσό μεγαλύτερο από το μηδέν.`), from_id = val('from') || null, to_id = val('to') || null, day = val('day');
+    if ((!from_id && (!x || x.from_id)) || (!to_id && (!x || x.to_id))) fail(T`Διάλεξε από πού και προς τα πού.`);
+    if (from_id === to_id) fail(T`Διάλεξε δύο διαφορετικούς λογαριασμούς.`);
+    if (!day || day > today()) fail(T`Διάλεξε ημερομηνία μέχρι σήμερα.`);
+    await save('wealth_transfers', { ...x, amount: n, from_id, to_id, day, note: val('note') }); await syncCash(); view = 'money'; month = day.slice(0, 7);
+  };
+  onDelete = async () => { await remove('wealth_transfers', x.id); await syncCash(); };
 }
 
 function tradeForm(t) {
@@ -561,6 +592,7 @@ function placeForm(p) {
     if (S.wealth_trades.some(t => t.platform_id === p.id)) fail(T`Δεν σβήνεται, γιατί έχει αγορές. Σβήσε πρώτα τις κινήσεις της.`);
     await remove('wealth_platforms', p.id);
     for (const e of S.wealth_entries) if (e.platform_id === p.id) e.platform_id = null; // το ίδιο κάνει και η βάση
+    for (const x of S.wealth_transfers) for (const k of ['from_id', 'to_id']) if (x[k] === p.id) x[k] = null;
   };
 }
 
@@ -592,6 +624,7 @@ const ACTS = {
   tab: id => { view = id; render(); scrollTo(0, 0); }, add: addMenu, close: () => dlg.close(), refresh: () => refreshPrices('loud'),
   pick: id => { picked = id; render(); }, month: k => { month = addMonth(month, Number(k)); render(); },
   newEntry: () => { fresh(); entryForm(); }, editEntry: id => { fresh(); entryForm(find('wealth_entries', id)); },
+  newTransfer: () => { fresh(); transferForm(); }, editTransfer: id => { fresh(); transferForm(find('wealth_transfers', id)); },
   newTrade: () => { fresh(); tradeForm(); }, editTrade: id => { fresh(); tradeForm(find('wealth_trades', id)); },
   cashMenu: () => { view = 'places'; dlg.close(); render(); scrollTo(0, 0); }, editPlace: id => placeForm(find('wealth_platforms', id)),
   pastMonth: () => monthForm(), editMonth: id => monthForm(id), asset: id => assetForm(find('wealth_assets', id)),
@@ -614,6 +647,7 @@ document.addEventListener('click', e => {
   ACTS[b.dataset.act](b.dataset.id);
 });
 document.addEventListener('keydown', e => { const g = e.target.closest?.('g[data-act]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACTS[g.dataset.act](g.dataset.id); } });
+dlg.addEventListener('close', () => { if (!dlg.open) fresh(); });
 dlg.addEventListener('input', e => { if (e.target.name === 'q') search(e.target.value); });
 dlg.addEventListener('submit', e => { e.preventDefault(); if (onSave) run(dlg.querySelector('[type=submit]'), onSave); });
 async function run(btn, fn) {
@@ -690,7 +724,7 @@ function demoData() {
     if (i) M.push({ month: day, total: 6100 + (7 - i) * 455 + [0, 60, -140, 90, 20, -180, 70][7 - i], gain: [0, 24, -31, 18, 55, -12, 120][7 - i] });
   }
   T.push({ id: 'tb', platform_id: 'p1', asset_id: 'a1', side: 'buy', day: addMonth(cur, -5) + '-10', qty: .02, total: 980 }, { id: 'ts', platform_id: 'p1', asset_id: 'a2', side: 'buy', day: addMonth(cur, -3) + '-12', qty: 2, total: 561 });
-  Object.assign(S, { wealth_platforms: P, wealth_assets: A, wealth_trades: T, wealth_entries: E, wealth_snapshots: M });
+  Object.assign(S, { wealth_platforms: P, wealth_assets: A, wealth_trades: T, wealth_entries: E, wealth_transfers: [{ id: 'm0', from_id: 'p1', to_id: 'p2', day: cur + '-01', amount: 200, note: '' }], wealth_snapshots: M });
 }
 
 if (DEMO) { demoData(); start(); }

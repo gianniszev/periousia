@@ -54,6 +54,8 @@ function backupSheets() {
       rows: [...S.wealth_trades].sort(byDay).map(t => [{ day: t.day }, T(t.side === 'buy' ? 'Αγορά' : 'Πώληση'), name('wealth_assets', t.asset_id), S.wealth_assets.find(a => a.id === t.asset_id)?.symbol, name('wealth_platforms', t.platform_id), Number(t.qty), e(t.total)]) },
     { name: T('Έσοδα και έξοδα'), head: [T('Ημερομηνία'), T('Είδος'), T('Κατηγορία'), T('Ποσό'), T('Λογαριασμός'), T('Σημείωση')],
       rows: [...S.wealth_entries].sort(byDay).map(r => [{ day: r.day }, T(r.kind === 'income' ? 'Έσοδο' : 'Έξοδο'), T(r.category), e(r.amount), name('wealth_platforms', r.platform_id), r.note]) },
+    { name: T('Μεταφορές'), head: [T('Ημερομηνία'), T('Από'), T('Προς'), T('Ποσό'), T('Σημείωση')],
+      rows: [...S.wealth_transfers].sort(byDay).map(r => [{ day: r.day }, name('wealth_platforms', r.from_id), name('wealth_platforms', r.to_id), e(r.amount), r.note]) },
     { name: T('Μήνες'), head: [T('Μήνας'), T('Σύνολο'), T('Αλλαγή'), T('Έβαλες'), T('Απόδοση')],
       rows: ms.map((m, i) => { const x = split(m, ms[i - 1]); return [m.m, e(m.total), i ? e(m.total - ms[i - 1].total) : '', x ? e(x.added) : '', x ? e(x.earned) : '']; }) },
   ];

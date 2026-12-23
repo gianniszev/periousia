@@ -207,6 +207,18 @@ const WORDS = [
   ['Αυτός είναι ο παλιός σου κωδικός. Γράψε έναν καινούριο.', 'This is your old password. Enter a new one.', 'C’est ton ancien mot de passe. Saisis-en un nouveau.'],
   ['Έγιναν πολλές προσπάθειες. Δοκίμασε ξανά σε μία ώρα.', 'Too many attempts. Try again in an hour.', 'Trop de tentatives. Réessaie dans une heure.'],
   ['Δεν έγινε η σύνδεση. Έλεγξε το ίντερνετ και δοκίμασε ξανά.', 'It did not work. Check your internet connection and try again.', 'Cela n’a pas marché. Vérifie ta connexion internet et réessaie.'],
+  // μεταφορά
+  ['Μεταφορά', 'Transfer', 'Virement'],
+  ['Μεταφορές', 'Transfers', 'Virements'],
+  ['Μεταφορά μεταξύ λογαριασμών', 'Transfer between accounts', 'Virement entre comptes'],
+  ['Αλλαγή μεταφοράς', 'Edit transfer', 'Modifier le virement'],
+  ['{0} προς {1}', '{0} to {1}', '{0} vers {1}'],
+  ['Από', 'From', 'De'],
+  ['Προς', 'To', 'Vers'],
+  ['Αλλάζουν και τα δύο υπόλοιπα. Δεν μετράει ως έσοδο ή έξοδο.', 'Both balances change. It does not count as income or an expense.', 'Les deux soldes changent. Cela ne compte ni comme revenu ni comme dépense.'],
+  ['Διάλεξε από πού και προς τα πού.', 'Choose where from and where to.', 'Choisis le compte de départ et celui d’arrivée.'],
+  ['Διάλεξε δύο διαφορετικούς λογαριασμούς.', 'Choose two different accounts.', 'Choisis deux comptes différents.'],
+  ['Χρειάζονται τουλάχιστον δύο λογαριασμοί.', 'You need at least two accounts.', 'Il faut au moins deux comptes.'],
   // στήλες στο Excel
   ['Μήνες', 'Months', 'Mois par mois'],
   ['Σύμβολο', 'Symbol', 'Symbole'],
