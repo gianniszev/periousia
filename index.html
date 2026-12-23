@@ -118,6 +118,7 @@ const eurF = new Intl.NumberFormat('el-GR', { style: 'currency', currency: 'EUR'
 const eur = n => eurF.format(Math.abs(n) < .005 ? 0 : n);
 const signed = n => (n >= .005 ? '+' : '') + eur(n);
 const pct = n => (n > 0 ? '+' : '') + n.toLocaleString('el-GR', { maximumFractionDigits: 1 }) + '%';
+const pct2 = n => (n > 0 ? '+' : '') + n.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
 const qtyF = n => n.toLocaleString('el-GR', { maximumFractionDigits: 8 });
 const tone = n => n >= .005 ? 'up' : n <= -.005 ? 'down' : 'soft';
 const pad = n => String(n).padStart(2, '0');
@@ -162,7 +163,10 @@ const store = DEMO ? {
   async all() {},
   async save(t, row) { return { ...row, [keyOf(t)]: row[keyOf(t)] || crypto.randomUUID() }; },
   async remove() {},
-  async prices(symbols) { return { prices: Object.fromEntries(S.wealth_assets.filter(a => symbols.includes(a.symbol)).map(a => [a.symbol, a.price])), failed: [] }; },
+  async prices(symbols) {
+    const day = { 'VWCE.DE': .85, 'BTC-EUR': 2.8, AAPL: -.6 }, list = S.wealth_assets.filter(a => symbols.includes(a.symbol)), at = Date.now() / 1000;
+    return { prices: Object.fromEntries(list.map(a => [a.symbol, a.price])), quotes: Object.fromEntries(list.map(a => [a.symbol, { change: day[a.symbol] || 0, at }])), failed: [] };
+  },
   async search(q) {
     return [{ symbol: 'VWCE.DE', name: 'Vanguard FTSE All-World', exchange: 'XETRA', kind: 'etf' }, { symbol: 'BTC-EUR', name: 'Bitcoin EUR', exchange: 'CCC', kind: 'crypto' }, { symbol: 'AAPL', name: 'Apple Inc.', exchange: 'NASDAQ', kind: 'stock' }]
       .filter(x => (x.name + x.symbol).toLowerCase().includes(q.toLowerCase()));
@@ -238,22 +242,54 @@ async function snapshot() {
   await save('wealth_snapshots', { month, total: +total.toFixed(2), parts, manual: false, updated_at: new Date().toISOString() });
 }
 
-let refreshing = false;
-async function refreshPrices(loud) {
-  if (refreshing) return;
+// Τιμές: στο άνοιγμα, μετά από κάθε αγορά, με το κουμπί, και κάθε λεπτό όσο η εφαρμογή φαίνεται στην οθόνη.
+const EVERY = 60000;
+let refreshing = false, again = false, checkedAt = 0;
+const quotes = {}; // σύμβολο -> { change: % ημέρας, at: ώρα τιμής σε δευτερόλεπτα }
+async function refreshPrices(mode) { // mode: 'loud' από το κουμπί, 'auto' από το ρολόι
+  if (refreshing) { if (mode !== 'auto') again = true; return; }
   const held = new Set((positions() || []).map(p => p.asset_id));
   const assets = S.wealth_assets.filter(a => a.symbol && held.has(a.id));
-  if (!assets.length) { await snapshot(); render(); if (loud) toast('Δεν υπάρχουν τιμές για ενημέρωση.'); return; }
-  refreshing = true; render();
+  if (!assets.length) { await snapshot(); render(); if (mode === 'loud') toast('Δεν υπάρχουν τιμές για ενημέρωση.'); return; }
+  refreshing = true; if (mode !== 'auto') render();
   try {
-    const { prices, failed } = await store.prices(assets.map(a => a.symbol));
+    const res = await store.prices(assets.map(a => a.symbol)), { prices, failed } = res;
+    if (!ready) return; // έγινε αποσύνδεση στο μεταξύ
     const at = new Date().toISOString();
-    await Promise.all(assets.filter(a => prices[a.symbol] > 0).map(a => save('wealth_assets', { ...a, price: prices[a.symbol], price_at: at })));
+    Object.assign(quotes, res.quotes);
+    await Promise.all(assets.filter(a => prices[a.symbol] > 0 && prices[a.symbol] !== Number(a.price)).map(a => save('wealth_assets', { ...a, price: prices[a.symbol], price_at: at })));
+    if (failed.length < assets.length) checkedAt = Date.now();
     await snapshot();
-    if (failed.length) toast('Δεν βρέθηκε νέα τιμή για: ' + failed.join(', ') + '. Κράτησα την προηγούμενη.');
-    else if (loud) toast('Οι τιμές ενημερώθηκαν.');
-  } catch (e) { console.error(e); toast('Δεν ήρθαν νέες τιμές. Βλέπεις τις τελευταίες που είχαν έρθει.'); }
-  refreshing = false; render();
+    if (mode !== 'auto') {
+      if (failed.length) toast('Δεν βρέθηκε νέα τιμή για: ' + failed.join(', ') + '. Κράτησα την προηγούμενη.');
+      else if (mode === 'loud') toast('Οι τιμές ενημερώθηκαν.');
+    }
+  } catch (e) { console.error(e); if (mode !== 'auto') toast('Δεν ήρθαν νέες τιμές. Βλέπεις τις τελευταίες που είχαν έρθει.'); }
+  finally { refreshing = false; render(); }
+  if (again) { again = false; await refreshPrices(); }
+}
+const tick = () => { if (ready && !document.hidden && Date.now() - checkedAt >= EVERY - 1000) refreshPrices('auto').catch(console.error); };
+setInterval(tick, EVERY);
+document.addEventListener('visibilitychange', tick);
+
+// Μεταβολή της ημέρας. Αν η αγορά δεν άνοιξε σήμερα, δείχνει την τελευταία μέρα που άνοιξε.
+const localDay = sec => { const d = new Date(sec * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+function dayOf(asset) {
+  const q = asset.symbol && quotes[asset.symbol];
+  if (!q || !Number.isFinite(q.change) || !q.at) return null;
+  const day = localDay(q.at);
+  return { change: q.change, isToday: day === today(), label: day === today() ? 'σήμερα' : dayName(day).replace(/ \d{4}$/, '') };
+}
+// Κέρδος ή ζημιά της ημέρας σε ευρώ, χωρίς όσα αγοράστηκαν σήμερα
+function dayGain(pos) {
+  let sum = 0, any = false;
+  for (const p of pos) {
+    const d = dayOf(p.asset); if (!d?.isToday || d.change <= -100) continue;
+    const bought = S.wealth_trades.filter(t => t.side === 'buy' && t.day === today() && t.asset_id === p.asset_id && t.platform_id === p.platform_id).reduce((n, t) => n + Number(t.qty), 0);
+    const v = Math.max(0, p.qty - bought) * Number(p.asset.price);
+    sum += v - v / (1 + d.change / 100); any = true;
+  }
+  return any ? sum : null;
 }
 
 // ---------- Οθόνες ----------
@@ -290,7 +326,7 @@ function home() {
   const sel = ms.find(x => x.m === picked) || ms[ms.length - 1], before = sel && ms[ms.indexOf(sel) - 1];
   const diff = (a, b) => `<span class="${tone(a.total - b.total)}">${signed(a.total - b.total)}${b.total > 0 ? ` (${pct((a.total - b.total) / b.total * 100)})` : ''}</span>`;
   const kinds = Object.keys(KINDS).filter(k => s.parts[k] > 0), sum = kinds.reduce((t, k) => t + s.parts[k], 0);
-  const stamp = S.wealth_assets.map(a => a.price_at).filter(Boolean).sort().pop();
+  const stamp = checkedAt || S.wealth_assets.map(a => a.price_at).filter(Boolean).sort().pop(), dg = dayGain(s.pos);
   return `<div class="top"><h1>Συνολική περιουσία</h1>
       <button class="icon ${refreshing ? 'busy' : ''}" data-act="refresh" aria-label="Ενημέρωση τιμών">${icon('refresh')}</button></div>
     <div class="hero num">${eur(s.total)}</div>
@@ -301,7 +337,8 @@ function home() {
       <button class="main" data-act="add">Προσθήκη</button></section>`}
     ${s.pos.length ? `<section><h2 style="margin-bottom:10px">Επενδύσεις</h2><div class="trio num">
       <div><span class="soft small">Αξία</span><b>${eur(s.value)}</b></div><div><span class="soft small">Κόστος</span><b>${eur(s.cost)}</b></div>
-      <div><span class="soft small">${s.value >= s.cost ? 'Κέρδος' : 'Ζημιά'}</span><b class="${tone(s.value - s.cost)}">${signed(s.value - s.cost)}</b></div></div></section>` : ''}
+      <div><span class="soft small">${s.value >= s.cost ? 'Κέρδος' : 'Ζημιά'}</span><b class="${tone(s.value - s.cost)}">${signed(s.value - s.cost)}</b></div></div>
+      ${dg == null ? '' : `<div class="num" style="margin-top:12px"><span class="soft">Σήμερα</span> <b class="${tone(dg)}">${signed(dg)}</b></div>`}</section>` : ''}
     ${kinds.length ? `<section><h2>Πού βρίσκονται</h2>
       <div class="stack" aria-hidden="true">${kinds.map(k => `<i style="flex:${s.parts[k] / sum};background:var(--${k})"></i>`).join('')}</div>
       ${kinds.map(k => `<div class="item"><span><i class="dot" style="background:var(--${k})"></i>${KINDS[k]}</span><span class="num"><b>${eur(s.parts[k])}</b> <span class="soft small">${(s.parts[k] / sum * 100).toLocaleString('el-GR', { maximumFractionDigits: 0 })}%</span></span></div>`).join('')}</section>` : ''}
@@ -321,11 +358,12 @@ function invest() {
   const nameOf = (t, id) => S[t].find(x => x.id === id)?.name;
   return `<div class="top"><h1>Επενδύσεις</h1><button class="link" data-act="newTrade">Νέα αγορά</button></div>
     ${list.length ? Object.keys(KINDS).map(k => { const l = list.filter(x => x.asset.kind === k); return l.length ? `<section><h2>${KINDS[k]}</h2>${l.map(x => {
-      const g = x.value - x.cost;
+      const g = x.value - x.cost, day = dayOf(x.asset);
       return `<button class="item" data-act="asset" data-id="${x.asset.id}"><span><b>${esc(x.asset.name)}</b><div class="soft small num">${qtyF(+x.qty.toFixed(8))} τεμ.${x.priced ? ' × ' + eur(Number(x.asset.price)) : ''}</div></span>
-        <span class="num"><b>${eur(x.value)}</b><div class="small ${x.priced ? tone(g) : 'soft'}">${x.priced ? signed(g) + (x.cost > 0 ? ` (${pct(g / x.cost * 100)})` : '') : 'χωρίς τιμή'}</div></span></button>`;
+        <span class="num"><b>${eur(x.value)}</b><div class="small ${x.priced ? tone(g) : 'soft'}">${x.priced ? signed(g) + (x.cost > 0 ? ` (${pct(g / x.cost * 100)})` : '') : 'χωρίς τιμή'}</div>${day ? `<div class="small ${tone(day.change)}">${day.label} ${pct2(day.change)}</div>` : ''}</span></button>`;
     }).join('')}</section>` : ''; }).join('')
     : `<section class="empty">Δεν έχεις περάσει αγορές ακόμα.<button class="main" data-act="newTrade">Πέρασε την πρώτη</button></section>`}
+    ${list.some(x => x.asset.symbol) ? '<p class="soft small">Οι τιμές ανανεώνονται κάθε λεπτό όσο έχεις ανοιχτή την εφαρμογή. Σε ETF και μετοχές μπορεί να έχουν καθυστέρηση περίπου 15 λεπτά.</p>' : ''}
     ${trades.length ? `<section><h2>Κινήσεις</h2>${trades.map(t => `<button class="item" data-act="editTrade" data-id="${t.id}"><span>${t.side === 'buy' ? 'Αγορά' : 'Πώληση'} ${esc(nameOf('wealth_assets', t.asset_id))}<div class="soft small">${dayName(t.day)}, ${esc(nameOf('wealth_platforms', t.platform_id))}</div></span><span class="num">${eur(Number(t.total))}</span></button>`).join('')}</section>` : ''}`;
 }
 
@@ -495,7 +533,7 @@ function monthForm(m) {
 
 function assetForm(a) {
   const pos = (positions() || []).filter(p => p.asset_id === a.id);
-  sheet(esc(a.name), `<p class="soft small">${KINDS[a.kind]}${a.symbol ? `, ${esc(a.symbol)}. Η τιμή έρχεται αυτόματα.` : '. Την τιμή τη γράφεις εσύ.'}</p>
+  sheet(esc(a.name), `<p class="soft small">${KINDS[a.kind]}${a.symbol ? `, ${esc(a.symbol)}. Η τιμή έρχεται αυτόματα.${quotes[a.symbol]?.at ? ` Τιμή αγοράς: ${new Date(quotes[a.symbol].at * 1000).toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''}` : '. Την τιμή τη γράφεις εσύ.'}</p>
     ${pos.map(p => `<div class="item num"><span>${esc(S.wealth_platforms.find(x => x.id === p.platform_id)?.name)}<div class="soft small">${qtyF(+p.qty.toFixed(8))} τεμ., μέσο κόστος ${eur(p.cost / p.qty)}</div></span><span><b>${eur(p.value)}</b><div class="small ${tone(p.value - p.cost)}">${signed(p.value - p.cost)}</div></span></div>`).join('')}
     ${a.symbol ? '' : `<label>Τιμή ενός τεμαχίου τώρα, σε €<input name="price" inputmode="decimal" autocomplete="off" value="${inputNum(a.price)}"></label>` + saveBtn()}`);
   onDelete = null;
@@ -505,7 +543,7 @@ function assetForm(a) {
 // ---------- Κουμπιά ----------
 const find = (t, id) => S[t].find(x => x.id === id);
 const ACTS = {
-  tab: id => { view = id; render(); scrollTo(0, 0); }, add: addMenu, close: () => dlg.close(), refresh: () => refreshPrices(true),
+  tab: id => { view = id; render(); scrollTo(0, 0); }, add: addMenu, close: () => dlg.close(), refresh: () => refreshPrices('loud'),
   pick: id => { picked = id; render(); }, month: k => { month = addMonth(month, Number(k)); render(); },
   newEntry: () => { fresh(); entryForm(); }, editEntry: id => { fresh(); entryForm(find('wealth_entries', id)); },
   newTrade: () => { fresh(); tradeForm(); }, editTrade: id => { fresh(); tradeForm(find('wealth_trades', id)); },
@@ -603,7 +641,7 @@ else sb.auth.onAuthStateChange((_event, session) => {
   // έξω από το callback, γιατί το supabase-js κρατά κλείδωμα όσο τρέχει
   setTimeout(() => {
     if (session) start();
-    else { TABLES.forEach(t => S[t] = []); if (dlg.open) dlg.close(); login(); }
+    else { TABLES.forEach(t => S[t] = []); checkedAt = 0; if (dlg.open) dlg.close(); login(); }
   }, 0);
 });
 </script>
