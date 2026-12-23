@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Περιουσία">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f3f5f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1211" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<title>Περιουσία</title>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<script src="supabase.js"></script>
+<style>
+  :root {
+    --bg: #f3f5f4; --card: #ffffff; --ink: #14201c; --soft: #5b6863; --line: #e1e6e4; --field: #f3f5f4;
+    --accent: #0b5d4b; --on-accent: #ffffff; --up: #006c10; --down: #b3261e;
+    --etf: #257de0; --stock: #f47230; --crypto: #00b894; --cash: #f2a600; --bar: #257de0; --bar-dim: #9dc8f7;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg: #0e1211; --card: #191919; --ink: #eef2f0; --soft: #9aa6a1; --line: #2b302e; --field: #262a29;
+    --accent: #5fcbb0; --on-accent: #06251e; --up: #3fcf56; --down: #ff8078;
+    --etf: #338ced; --stock: #e76624; --crypto: #00a888; --cash: #d28e05; --bar: #338ced; --bar-dim: #1757ac;
+  } }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  main { max-width: 560px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 15px; font-weight: 500; color: var(--soft); margin: 0; }
+  h2 { font-size: 17px; margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .num { font-variant-numeric: tabular-nums; }
+  .hero { font-size: 42px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin: 2px 0 4px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .soft { color: var(--soft); } .small { font-size: 14px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
+  .icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--soft); flex: none; }
+  .icon svg { width: 22px; height: 22px; }
+  .icon.busy svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .icon.busy svg { animation: none; opacity: .4; } }
+  section { background: var(--card); border-radius: 16px; padding: 16px; margin-top: 16px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .link { color: var(--accent); font-weight: 600; font-size: 15px; min-height: 44px; margin: -10px 0; }
+  .item { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); min-height: 48px; }
+  .item:first-of-type { border-top: 0; }
+  .item > :first-child { min-width: 0; overflow-wrap: anywhere; }
+  .item > :last-child { text-align: right; flex: none; }
+  .item b { font-weight: 600; }
+  .stack { display: flex; gap: 2px; height: 16px; margin: 8px 0 6px; }
+  .stack i { border-radius: 2px; min-width: 3px; }
+  .stack i:first-child { border-radius: 4px 2px 2px 4px; } .stack i:last-child { border-radius: 2px 4px 4px 2px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .trio b { display: block; font-size: 17px; overflow-wrap: anywhere; }
+  .meter { height: 8px; border-radius: 0 4px 4px 0; background: var(--bar); margin-top: 6px; min-width: 3px; }
+  .cat { padding: 8px 0; } .cat div:first-child { display: flex; justify-content: space-between; gap: 12px; }
+  .chart { width: 100%; display: block; touch-action: pan-y; }
+  .chart text { fill: var(--soft); font-size: 12px; }
+  .chart g[data-act] { cursor: pointer; }
+  .pick { min-height: 44px; }
+  .empty { text-align: center; padding: 20px 8px; color: var(--soft); }
+  nav { position: fixed; inset: auto 0 0; background: var(--card); border-top: 1px solid var(--line); padding: 0 8px env(safe-area-inset-bottom); z-index: 5; }
+  nav div { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr 72px 1fr 1fr; align-items: center; }
+  nav button { min-height: 58px; text-align: center; font-size: 12px; color: var(--soft); }
+  nav button svg { display: block; width: 24px; height: 24px; margin: 0 auto 2px; }
+  nav button[aria-current="page"] { color: var(--accent); font-weight: 600; }
+  nav .plus { width: 52px; height: 52px; min-height: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); margin: 0 auto; display: grid; place-items: center; }
+  nav .plus svg { margin: 0; }
+  dialog { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 560px; max-height: 92dvh; border-radius: 20px 20px 0 0; background: var(--card); color: var(--ink); overflow-y: auto; }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog form, dialog .sheet { padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); }
+  label { display: block; font-size: 14px; color: var(--soft); margin-top: 14px; }
+  input, select { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 10px 12px; font-size: 16px; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 10px; -webkit-appearance: none; appearance: none; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .two > * { min-width: 0; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--field); border-radius: 12px; padding: 4px; margin-top: 12px; }
+  .seg button { min-height: 44px; border-radius: 9px; text-align: center; color: var(--soft); }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .main { display: block; width: 100%; min-height: 50px; border-radius: 12px; background: var(--accent); color: var(--on-accent); text-align: center; font-weight: 600; margin-top: 20px; }
+  .main:disabled { opacity: .5; }
+  .del { display: block; width: 100%; min-height: 48px; text-align: center; color: var(--down); margin-top: 4px; }
+  .err { color: var(--down); font-size: 14px; margin: 12px 0 0; }
+  .found { border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; padding: 0 12px; max-height: 260px; overflow-y: auto; }
+  .month { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
+  #toast { position: fixed; left: 16px; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto; padding: 12px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); z-index: 9; }
+  .login { max-width: 400px; margin: 10vh auto 0; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav" hidden><div></div></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+// Τα κλειδιά αυτά είναι δημόσια από σχεδιασμό. Τα δεδομένα προστατεύονται στη βάση:
+// κάθε γραμμή τη διαβάζει και την αλλάζει μόνο ο λογαριασμός που την έγραψε.
+const SUPABASE_URL = 'https://qhsauhjivgozpavufiak.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_Aove7h6ba35_Cyy2xgXZ3w_5KSdZJKF';
+const DEMO = !!window.PERIOUSIA_DEMO || new URLSearchParams(location.search).has('demo');
+
+const KINDS = { etf: 'ETF', stock: 'Μετοχές', crypto: 'Κρυπτό', cash: 'Μετρητά' };
+const CATS = {
+  expense: ['Σούπερ μάρκετ', 'Σπίτι', 'Λογαριασμοί', 'Μετακινήσεις', 'Φαγητό έξω', 'Υγεία', 'Ψώνια', 'Διασκέδαση', 'Συνδρομές', 'Άλλο'],
+  income: ['Μισθός', 'Ενοίκιο', 'Τόκοι και μερίσματα', 'Πώληση', 'Δώρο', 'Άλλο'],
+};
+const TABLES = ['wealth_platforms', 'wealth_assets', 'wealth_trades', 'wealth_entries', 'wealth_snapshots'];
+
+// ---------- Βοηθητικά ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eurF = new Intl.NumberFormat('el-GR', { style: 'currency', currency: 'EUR' });
+const eur = n => eurF.format(Math.abs(n) < .005 ? 0 : n);
+const signed = n => (n >= .005 ? '+' : '') + eur(n);
+const pct = n => (n > 0 ? '+' : '') + n.toLocaleString('el-GR', { maximumFractionDigits: 1 }) + '%';
+const qtyF = n => n.toLocaleString('el-GR', { maximumFractionDigits: 8 });
+const tone = n => n >= .005 ? 'up' : n <= -.005 ? 'down' : 'soft';
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const thisMonth = () => today().slice(0, 7);
+const addMonth = (m, k) => { const [y, mo] = m.split('-').map(Number); const i = y * 12 + mo - 1 + k; return `${Math.floor(i / 12)}-${pad(i % 12 + 1)}`; };
+const monthName = (m, o = { month: 'long', year: 'numeric' }) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString('el-GR', o); };
+const MONTHS_ACC = ['Ιανουάριο', 'Φεβρουάριο', 'Μάρτιο', 'Απρίλιο', 'Μάιο', 'Ιούνιο', 'Ιούλιο', 'Αύγουστο', 'Σεπτέμβριο', 'Οκτώβριο', 'Νοέμβριο', 'Δεκέμβριο'];
+const MONTHS_SHORT = ['Ιαν', 'Φεβ', 'Μαρ', 'Απρ', 'Μάι', 'Ιούν', 'Ιούλ', 'Αύγ', 'Σεπ', 'Οκτ', 'Νοέ', 'Δεκ'];
+const ton = m => 'τον ' + MONTHS_ACC[Number(m.slice(5)) - 1]; // «τον Νοέμβριο»
+const dayName = d => { const [y, m, x] = d.split('-').map(Number); return new Date(y, m - 1, x).toLocaleDateString('el-GR', { day: 'numeric', month: 'short', year: 'numeric' }); };
+const inputNum = n => n == null ? '' : String(n).replace('.', ',');
+
+// Δέχεται 1.234,56 και 1234.56. Σε ποσά, το «1.000» είναι χίλια. Σε ποσότητες είναι 1.
+function parseNum(text, money) {
+  let s = String(text).replace(/[\s€]/g, '');
+  const comma = s.lastIndexOf(','), dot = s.lastIndexOf('.');
+  if (comma >= 0 && dot >= 0) s = comma > dot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else if (comma >= 0) s = s.replace(',', '.');
+  else if (money && /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
+}
+
+const ICONS = {
+  home: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  invest: '<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>',
+  money: '<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>',
+  places: '<path d="M3 10l9-6 9 6M5 10v8M12 10v8M19 10v8M3 21h18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  prev: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>',
+};
+const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+
+// ---------- Δεδομένα ----------
+const sb = DEMO ? null : supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: 'periousia-auth' } });
+const S = Object.fromEntries(TABLES.map(t => [t, []]));
+const ok = ({ data, error }) => { if (error) throw error; return data; };
+const keyOf = t => t === 'wealth_snapshots' ? 'month' : 'id';
+
+const store = DEMO ? {
+  async all() {},
+  async save(t, row) { return { ...row, [keyOf(t)]: row[keyOf(t)] || crypto.randomUUID() }; },
+  async remove() {},
+  async prices(symbols) { return { prices: Object.fromEntries(S.wealth_assets.filter(a => symbols.includes(a.symbol)).map(a => [a.symbol, a.price])), failed: [] }; },
+  async search(q) {
+    return [{ symbol: 'VWCE.DE', name: 'Vanguard FTSE All-World', exchange: 'XETRA', kind: 'etf' }, { symbol: 'BTC-EUR', name: 'Bitcoin EUR', exchange: 'CCC', kind: 'crypto' }, { symbol: 'AAPL', name: 'Apple Inc.', exchange: 'NASDAQ', kind: 'stock' }]
+      .filter(x => (x.name + x.symbol).toLowerCase().includes(q.toLowerCase()));
+  },
+} : {
+  async all() {
+    await Promise.all(TABLES.map(async t => {
+      const rows = [];
+      for (;;) { // το Supabase δίνει έως 1000 γραμμές τη φορά
+        const part = ok(await sb.from(t).select('*').order(keyOf(t)).range(rows.length, rows.length + 999));
+        rows.push(...part);
+        if (part.length < 1000) break;
+      }
+      S[t] = rows;
+    }));
+  },
+  async save(t, row) {
+    if (t === 'wealth_snapshots') return ok(await sb.from(t).upsert(row, { onConflict: 'user_id,month' }).select().single());
+    const { id, user_id, created_at, ...rest } = row;
+    return ok(await (id ? sb.from(t).update(rest).eq('id', id) : sb.from(t).insert(rest)).select().single());
+  },
+  async remove(t, key) { ok(await sb.from(t).delete().eq(keyOf(t), key)); },
+  async prices(symbols) { return ok(await sb.functions.invoke('prices', { body: { symbols } })); },
+  async search(q) { return ok(await sb.functions.invoke('prices', { body: { search: q } })).results; },
+};
+
+async function save(t, row) {
+  const saved = await store.save(t, row), k = keyOf(t);
+  const i = S[t].findIndex(r => r[k] === saved[k]);
+  if (i < 0) S[t].push(saved); else S[t][i] = saved;
+  return saved;
+}
+async function remove(t, key) { await store.remove(t, key); S[t] = S[t].filter(r => r[keyOf(t)] !== key); }
+
+// ---------- Υπολογισμοί ----------
+// Θέσεις ανά πλατφόρμα και προϊόν, με μέσο κόστος. Επιστρέφει null αν κάπου πουλιούνται περισσότερα από όσα υπάρχουν.
+function positions(trades = S.wealth_trades) {
+  const map = new Map();
+  const sorted = [...trades].sort((a, b) => a.day.localeCompare(b.day) || (a.side === b.side ? 0 : a.side === 'buy' ? -1 : 1));
+  for (const t of sorted) {
+    const k = t.platform_id + '|' + t.asset_id;
+    const p = map.get(k) || { platform_id: t.platform_id, asset_id: t.asset_id, qty: 0, cost: 0 };
+    map.set(k, p);
+    const q = Number(t.qty), total = Number(t.total);
+    if (t.side === 'buy') { p.qty += q; p.cost += total; continue; }
+    if (q > p.qty * (1 + 1e-9)) return null;
+    p.cost -= p.cost * Math.min(1, q / p.qty);
+    p.qty -= q;
+    if (p.qty < 1e-9) { p.qty = 0; p.cost = 0; }
+  }
+  return [...map.values()].filter(p => p.qty > 0).map(p => {
+    const asset = S.wealth_assets.find(a => a.id === p.asset_id);
+    const priced = asset.price != null;
+    return { ...p, asset, priced, value: priced ? p.qty * Number(asset.price) : p.cost };
+  });
+}
+function summary() {
+  const pos = positions() || [];
+  const parts = { etf: 0, stock: 0, crypto: 0, cash: 0 };
+  for (const p of pos) parts[p.asset.kind] += p.value;
+  for (const p of S.wealth_platforms) parts.cash += Number(p.cash);
+  const value = pos.reduce((s, p) => s + p.value, 0), cost = pos.reduce((s, p) => s + p.cost, 0);
+  return { pos, parts, value, cost, total: value + parts.cash };
+}
+const months = () => S.wealth_snapshots.map(s => ({ ...s, m: s.month.slice(0, 7), total: Number(s.total) })).sort((a, b) => a.m.localeCompare(b.m));
+
+// Κρατά την αξία του τρέχοντα μήνα. Η τελευταία εικόνα κάθε μήνα μένει για τη σύγκριση.
+async function snapshot() {
+  const { total, parts } = summary(), month = thisMonth() + '-01';
+  const old = S.wealth_snapshots.find(s => s.month === month);
+  if (!old && !total) return;
+  if (old && Math.abs(Number(old.total) - total) < .005) return;
+  await save('wealth_snapshots', { month, total: +total.toFixed(2), parts, manual: false, updated_at: new Date().toISOString() });
+}
+
+let refreshing = false;
+async function refreshPrices(loud) {
+  if (refreshing) return;
+  const held = new Set((positions() || []).map(p => p.asset_id));
+  const assets = S.wealth_assets.filter(a => a.symbol && held.has(a.id));
+  if (!assets.length) { await snapshot(); render(); if (loud) toast('Δεν υπάρχουν τιμές για ενημέρωση.'); return; }
+  refreshing = true; render();
+  try {
+    const { prices, failed } = await store.prices(assets.map(a => a.symbol));
+    const at = new Date().toISOString();
+    await Promise.all(assets.filter(a => prices[a.symbol] > 0).map(a => save('wealth_assets', { ...a, price: prices[a.symbol], price_at: at })));
+    await snapshot();
+    if (failed.length) toast('Δεν βρέθηκε νέα τιμή για: ' + failed.join(', ') + '. Κράτησα την προηγούμενη.');
+    else if (loud) toast('Οι τιμές ενημερώθηκαν.');
+  } catch (e) { console.error(e); toast('Δεν ήρθαν νέες τιμές. Βλέπεις τις τελευταίες που είχαν έρθει.'); }
+  refreshing = false; render();
+}
+
+// ---------- Οθόνες ----------
+let view = 'home', month = thisMonth(), picked = null, ready = false;
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4500); };
+
+function render() {
+  if (!ready) return;
+  $('#app').innerHTML = { home, invest, money, places }[view]();
+  $('#nav').hidden = false;
+  const tab = (id, label) => `<button data-act="tab" data-id="${id}" ${view === id ? 'aria-current="page"' : ''}>${icon(id)}${label}</button>`;
+  $('#nav div').innerHTML = tab('home', 'Σύνολο') + tab('invest', 'Επενδύσεις')
+    + `<button class="plus" data-act="add" aria-label="Προσθήκη">${icon('plus')}</button>` + tab('money', 'Έξοδα') + tab('places', 'Πλατφόρμες');
+}
+
+function chart(ms) {
+  const W = 340, H = 170, L = 4, B = 22, T = 26, data = ms.slice(-12);
+  const max = Math.max(...data.map(d => d.total), 1), slot = (W - L * 2) / Math.max(data.length, 6), w = Math.min(24, slot - 6);
+  const sel = data.find(d => d.m === picked) || data[data.length - 1];
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="group" aria-label="Περιουσία ανά μήνα">
+    <line x1="0" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="var(--line)"/>
+    ${data.map((d, i) => {
+      const x = L + slot * i + (slot - w) / 2, h = Math.max(2, Math.max(0, d.total) / max * (H - B - T)), y = H - B - h, r = Math.min(4, h), on = d === sel, cx = x + w / 2;
+      return `<g data-act="pick" data-id="${d.m}" role="button" tabindex="0" aria-label="${monthName(d.m)}: ${eur(d.total)}"><title>${monthName(d.m)}: ${eur(d.total)}</title>
+        <rect x="${L + slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>
+        <path d="M${x} ${H - B}V${y + r}q0-${r} ${r}-${r}H${x + w - r}q${r} 0 ${r} ${r}V${H - B}z" fill="var(${on ? '--bar' : '--bar-dim'})"/>
+        <text x="${cx}" y="${H - 6}" text-anchor="middle">${MONTHS_SHORT[Number(d.m.slice(5)) - 1]}</text></g>`;
+    }).join('')}</svg>`;
+}
+
+function home() {
+  const s = summary(), ms = months(), cur = thisMonth(), prev = ms.filter(x => x.m < cur).pop();
+  const d = prev ? s.total - prev.total : 0;
+  const sel = ms.find(x => x.m === picked) || ms[ms.length - 1], before = sel && ms[ms.indexOf(sel) - 1];
+  const diff = (a, b) => `<span class="${tone(a.total - b.total)}">${signed(a.total - b.total)}${b.total > 0 ? ` (${pct((a.total - b.total) / b.total * 100)})` : ''}</span>`;
+  const kinds = Object.keys(KINDS).filter(k => s.parts[k] > 0), sum = kinds.reduce((t, k) => t + s.parts[k], 0);
+  const stamp = S.wealth_assets.map(a => a.price_at).filter(Boolean).sort().pop();
+  return `<div class="top"><h1>Συνολική περιουσία</h1>
+      <button class="icon ${refreshing ? 'busy' : ''}" data-act="refresh" aria-label="Ενημέρωση τιμών">${icon('refresh')}</button></div>
+    <div class="hero num">${eur(s.total)}</div>
+    <div class="num">${prev ? `<span class="${tone(d)}">${signed(d)}${prev.total > 0 ? ` (${pct(d / prev.total * 100)})` : ''}</span> <span class="soft">από ${ton(prev.m)}</span>`
+      : '<span class="soft">Η σύγκριση ξεκινά από τον επόμενο μήνα.</span>'}</div>
+    ${stamp ? `<div class="soft small">Τιμές ${new Date(stamp).toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>` : ''}
+    ${s.total ? '' : `<section class="empty">Ξεκίνα γράφοντας τα μετρητά κάθε πλατφόρμας ή την πρώτη σου αγορά.
+      <button class="main" data-act="add">Προσθήκη</button></section>`}
+    ${s.pos.length ? `<section><h2 style="margin-bottom:10px">Επενδύσεις</h2><div class="trio num">
+      <div><span class="soft small">Αξία</span><b>${eur(s.value)}</b></div><div><span class="soft small">Κόστος</span><b>${eur(s.cost)}</b></div>
+      <div><span class="soft small">${s.value >= s.cost ? 'Κέρδος' : 'Ζημιά'}</span><b class="${tone(s.value - s.cost)}">${signed(s.value - s.cost)}</b></div></div></section>` : ''}
+    ${kinds.length ? `<section><h2>Πού βρίσκονται</h2>
+      <div class="stack" aria-hidden="true">${kinds.map(k => `<i style="flex:${s.parts[k] / sum};background:var(--${k})"></i>`).join('')}</div>
+      ${kinds.map(k => `<div class="item"><span><i class="dot" style="background:var(--${k})"></i>${KINDS[k]}</span><span class="num"><b>${eur(s.parts[k])}</b> <span class="soft small">${(s.parts[k] / sum * 100).toLocaleString('el-GR', { maximumFractionDigits: 0 })}%</span></span></div>`).join('')}</section>` : ''}
+    <section><div class="head"><h2>Μήνα με τον μήνα</h2><button class="link" data-act="pastMonth">Παλιός μήνας</button></div>
+      ${sel ? `<div class="pick num"><b>${monthName(sel.m)}: ${eur(sel.total)}</b><div class="small">${before ? diff(sel, before) + ` <span class="soft">από ${ton(before.m)}</span>` : '<span class="soft">Πρώτος μήνας</span>'}</div></div>${chart(ms)}
+        ${[...ms].reverse().map(x => { const b = ms[ms.indexOf(x) - 1]; return `<button class="item" data-act="editMonth" data-id="${x.m}"><span>${monthName(x.m)}</span><span class="num"><b>${eur(x.total)}</b>${b ? `<div class="small">${diff(x, b)}</div>` : ''}</span></button>`; }).join('')}
+        <p class="soft small" style="margin-bottom:0">Η αλλαγή μετράει και τα νέα χρήματα που βάζεις, όχι μόνο το κέρδος.</p>`
+      : '<div class="empty">Η αξία κάθε μήνα θα γράφεται εδώ μόνη της, όποτε ανοίγεις την εφαρμογή.</div>'}</section>
+    ${DEMO ? '<p class="soft small">Αυτά είναι δείγματα. Ό,τι γράψεις εδώ χάνεται όταν κλείσεις τη σελίδα.</p>' : '<button class="del" data-act="logout">Αποσύνδεση</button>'}`;
+}
+
+function invest() {
+  const { pos } = summary(), byAsset = new Map();
+  for (const p of pos) { const a = byAsset.get(p.asset_id) || { asset: p.asset, priced: p.priced, qty: 0, cost: 0, value: 0 }; a.qty += p.qty; a.cost += p.cost; a.value += p.value; byAsset.set(p.asset_id, a); }
+  const list = [...byAsset.values()].sort((a, b) => b.value - a.value);
+  const trades = [...S.wealth_trades].sort((a, b) => b.day.localeCompare(a.day) || String(b.created_at).localeCompare(String(a.created_at)));
+  const nameOf = (t, id) => S[t].find(x => x.id === id)?.name;
+  return `<div class="top"><h1>Επενδύσεις</h1><button class="link" data-act="newTrade">Νέα αγορά</button></div>
+    ${list.length ? Object.keys(KINDS).map(k => { const l = list.filter(x => x.asset.kind === k); return l.length ? `<section><h2>${KINDS[k]}</h2>${l.map(x => {
+      const g = x.value - x.cost;
+      return `<button class="item" data-act="asset" data-id="${x.asset.id}"><span><b>${esc(x.asset.name)}</b><div class="soft small num">${qtyF(+x.qty.toFixed(8))} τεμ.${x.priced ? ' × ' + eur(Number(x.asset.price)) : ''}</div></span>
+        <span class="num"><b>${eur(x.value)}</b><div class="small ${x.priced ? tone(g) : 'soft'}">${x.priced ? signed(g) + (x.cost > 0 ? ` (${pct(g / x.cost * 100)})` : '') : 'χωρίς τιμή'}</div></span></button>`;
+    }).join('')}</section>` : ''; }).join('')
+    : `<section class="empty">Δεν έχεις περάσει αγορές ακόμα.<button class="main" data-act="newTrade">Πέρασε την πρώτη</button></section>`}
+    ${trades.length ? `<section><h2>Κινήσεις</h2>${trades.map(t => `<button class="item" data-act="editTrade" data-id="${t.id}"><span>${t.side === 'buy' ? 'Αγορά' : 'Πώληση'} ${esc(nameOf('wealth_assets', t.asset_id))}<div class="soft small">${dayName(t.day)}, ${esc(nameOf('wealth_platforms', t.platform_id))}</div></span><span class="num">${eur(Number(t.total))}</span></button>`).join('')}</section>` : ''}`;
+}
+
+function money() {
+  const of = m => S.wealth_entries.filter(e => e.day.startsWith(m));
+  const sum = (l, k) => l.filter(e => e.kind === k).reduce((s, e) => s + Number(e.amount), 0);
+  const list = of(month).sort((a, b) => b.day.localeCompare(a.day)), before = of(addMonth(month, -1));
+  const inc = sum(list, 'income'), exp = sum(list, 'expense'), pExp = sum(before, 'expense'), pInc = sum(before, 'income');
+  const cats = {};
+  for (const e of list) if (e.kind === 'expense') cats[e.category] = (cats[e.category] || 0) + Number(e.amount);
+  const top = Object.entries(cats).sort((a, b) => b[1] - a[1]), max = top[0]?.[1];
+  const prevName = ton(addMonth(month, -1));
+  const versus = (label, now, was) => { const d = now - was; return `<div class="small soft num">${label}: ${Math.abs(d) < .005 ? 'ίδια με' : `${eur(Math.abs(d))} ${d > 0 ? 'περισσότερα' : 'λιγότερα'} από`} ${prevName}</div>`; };
+  return `<div class="top"><h1>Έσοδα και έξοδα</h1></div>
+    <div class="month"><button class="icon" data-act="month" data-id="-1" aria-label="Προηγούμενος μήνας">${icon('prev')}</button><b>${monthName(month)}</b>
+      <button class="icon" data-act="month" data-id="1" aria-label="Επόμενος μήνας" ${month >= thisMonth() ? 'disabled style="opacity:.3"' : ''}>${icon('next')}</button></div>
+    <section><div class="trio num"><div><span class="soft small">Έσοδα</span><b>${eur(inc)}</b></div><div><span class="soft small">Έξοδα</span><b>${eur(exp)}</b></div>
+      <div><span class="soft small">Έμειναν</span><b class="${tone(inc - exp)}">${eur(inc - exp)}</b></div></div>
+      ${before.length ? `<div style="margin-top:12px">${versus('Έσοδα', inc, pInc)}${versus('Έξοδα', exp, pExp)}</div>` : ''}</section>
+    ${top.length ? `<section><h2>Πού πήγαν</h2>${top.map(([c, v]) => `<div class="cat"><div><span>${esc(c)}</span><span class="num">${eur(v)}</span></div><div class="meter" style="width:${v / max * 100}%"></div></div>`).join('')}</section>` : ''}
+    ${list.length ? `<section><h2>Κινήσεις</h2>${list.map(e => `<button class="item" data-act="editEntry" data-id="${e.id}"><span>${esc(e.category)}<div class="soft small">${dayName(e.day)}${e.note ? ', ' + esc(e.note) : ''}</div></span><span class="num ${e.kind === 'income' ? 'up' : ''}">${e.kind === 'income' ? '+' : '-'}${eur(Number(e.amount))}</span></button>`).join('')}</section>`
+    : `<section class="empty">Δεν υπάρχουν κινήσεις αυτόν τον μήνα.<button class="main" data-act="newEntry">Προσθήκη</button></section>`}`;
+}
+
+function places() {
+  const { pos } = summary();
+  const list = S.wealth_platforms.map(p => { const inv = pos.filter(x => x.platform_id === p.id), v = inv.reduce((s, x) => s + x.value, 0); return { p, v, gain: v - inv.reduce((s, x) => s + x.cost, 0), all: v + Number(p.cash) }; }).sort((a, b) => b.all - a.all || a.p.name.localeCompare(b.p.name));
+  return `<div class="top"><h1>Πλατφόρμες και λογαριασμοί</h1><button class="link" data-act="editPlace">Νέα</button></div>
+    ${list.map(({ p, v, gain, all }) => `<section><div class="head"><h2>${esc(p.name)}</h2><b class="num" style="font-size:20px">${eur(all)}</b></div>
+      <div class="item num"><span class="soft">Επενδύσεις</span><span>${eur(v)}${v ? ` <span class="small ${tone(gain)}">${signed(gain)}</span>` : ''}</span></div>
+      <button class="item num" data-act="editPlace" data-id="${p.id}"><span class="soft">Μετρητά</span><span>${eur(Number(p.cash))} <span class="link" style="margin-left:8px">Αλλαγή</span></span></button></section>`).join('')}
+    <p class="soft small">Γράψε εδώ και άλλους λογαριασμούς, για παράδειγμα τράπεζα ή μετρητά στο σπίτι.</p>`;
+}
+
+// ---------- Φόρμες ----------
+const dlg = $('#dlg');
+const sheet = (title, body) => { dlg.innerHTML = `<form novalidate><div class="top"><h2>${title}</h2><button type="button" class="icon" data-act="close" aria-label="Κλείσιμο">${icon('close')}</button></div>${body}<p class="err" role="alert" hidden></p></form>`; if (!dlg.open) dlg.showModal(); };
+const saveBtn = (label = 'Αποθήκευση') => `<button class="main" type="submit">${label}</button>`;
+const delBtn = on => on ? '<button type="button" class="del" data-act="delete">Διαγραφή</button>' : '';
+const segHtml = (act, now, opts) => `<div class="seg">${Object.entries(opts).map(([k, l]) => `<button type="button" data-act="${act}" data-id="${k}" aria-pressed="${k === now}">${l}</button>`).join('')}</div>`;
+const fail = msg => { throw Object.assign(new Error(msg), { mine: true }); };
+let onSave = null, onDelete = null, form = {};
+const val = n => dlg.querySelector(`[name="${n}"]`)?.value.trim() ?? '';
+const amount = (n, msg, min = 0) => { const x = parseNum(val(n), true); if (!(x > min)) fail(msg); return x; };
+
+function addMenu() {
+  onSave = onDelete = null;
+  sheet('Τι θέλεις να περάσεις;', `<button type="button" class="item" data-act="newEntry"><b>Έξοδο ή έσοδο</b><span></span></button>
+    <button type="button" class="item" data-act="newTrade"><b>Αγορά ή πώληση επένδυσης</b><span></span></button>
+    <button type="button" class="item" data-act="cashMenu"><b>Υπόλοιπο μετρητών</b><span></span></button>`);
+}
+
+function entryForm(e) {
+  form = { kind: e?.kind || 'expense' };
+  const draw = () => {
+    const keep = dlg.open && dlg.querySelector('[name="amount"]') ? { amount: val('amount'), day: val('day'), note: val('note') } : { amount: inputNum(e?.amount), day: e?.day || (month === thisMonth() ? today() : month + '-01'), note: e?.note || '' };
+    sheet(e ? 'Αλλαγή κίνησης' : 'Νέα κίνηση', segHtml('segEntry', form.kind, { expense: 'Έξοδο', income: 'Έσοδο' })
+      + `<label>Ποσό σε €<input name="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(keep.amount)}"></label>
+      <div class="two"><label>Κατηγορία<select name="category">${CATS[form.kind].map(c => `<option ${c === e?.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <label>Ημερομηνία<input name="day" type="date" value="${keep.day}"></label></div>
+      <label>Σημείωση (προαιρετικά)<input name="note" maxlength="200" value="${esc(keep.note)}"></label>` + saveBtn() + delBtn(e));
+  };
+  form.draw = draw; draw();
+  onSave = async () => {
+    const row = { ...e, kind: form.kind, amount: amount('amount', 'Γράψε ένα ποσό μεγαλύτερο από το μηδέν.'), category: val('category'), day: val('day') || fail('Διάλεξε ημερομηνία.'), note: val('note') };
+    await save('wealth_entries', row); view = 'money'; month = row.day.slice(0, 7) > thisMonth() ? thisMonth() : row.day.slice(0, 7);
+  };
+  onDelete = () => remove('wealth_entries', e.id);
+}
+
+function tradeForm(t) {
+  const known = S.wealth_assets.find(a => a.id === t?.asset_id);
+  form = { side: t?.side || 'buy', asset: known || null, manual: false };
+  const last = [...S.wealth_trades].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  const draw = () => {
+    const first = !dlg.open || !dlg.querySelector('[name="total"]');
+    const keep = first ? { platform: t?.platform_id || last?.platform_id, qty: inputNum(t?.qty), total: inputNum(t?.total), day: t?.day || today() } : { platform: val('platform'), qty: val('qty'), total: val('total'), day: val('day') };
+    const a = form.asset;
+    const what = a ? `<div class="item" style="margin-top:8px"><span><b>${esc(a.name)}</b><div class="soft small">${KINDS[a.kind]}${a.symbol ? ', ' + esc(a.symbol) : ''}</div></span><button type="button" class="link" data-act="clearAsset">Αλλαγή</button></div>`
+      : form.manual ? `<label>Όνομα<input name="aname" maxlength="100"></label><div class="two"><label>Είδος<select name="akind"><option value="etf">ETF</option><option value="stock">Μετοχή</option><option value="crypto">Κρυπτό</option></select></label>
+        <label>Τιμή τώρα σε €<input name="aprice" inputmode="decimal" autocomplete="off"></label></div><button type="button" class="link" data-act="autoAsset" style="margin:4px 0 0">Αναζήτηση με όνομα</button>`
+      : `<label>Τι αγόρασες; Γράψε όνομα, σύμβολο ή ISIN<input name="q" type="search" autocomplete="off" autocorrect="off" placeholder="π.χ. VWCE ή Bitcoin"></label><div id="found"></div>
+        ${S.wealth_assets.length ? `<div class="found">${S.wealth_assets.map(x => `<button type="button" class="item" data-act="useAsset" data-id="${x.id}"><span>${esc(x.name)}</span><span class="soft small">${esc(x.symbol || KINDS[x.kind])}</span></button>`).join('')}</div>` : ''}
+        <button type="button" class="link" data-act="manualAsset" style="margin:4px 0 0">Δεν το βρίσκω, το γράφω εγώ</button>`;
+    sheet(t ? 'Αλλαγή κίνησης' : 'Νέα κίνηση', segHtml('segTrade', form.side, { buy: 'Αγορά', sell: 'Πώληση' }) + what
+      + `<label>Πλατφόρμα<select name="platform">${S.wealth_platforms.map(p => `<option value="${p.id}" ${p.id === keep.platform ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <div class="two"><label>Ποσότητα<input name="qty" inputmode="decimal" autocomplete="off" placeholder="0,0000" value="${esc(keep.qty)}"></label>
+      <label>Σύνολο σε €<input name="total" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(keep.total)}"></label></div>
+      <label>Ημερομηνία<input name="day" type="date" max="${today()}" value="${keep.day}"></label>
+      <p class="soft small">Το σύνολο είναι όσα πλήρωσες ή πήρες, μαζί με τις προμήθειες. Τα μετρητά της πλατφόρμας δεν αλλάζουν μόνα τους.</p>` + saveBtn() + delBtn(t));
+  };
+  form.draw = draw; draw();
+  onSave = async () => {
+    const qty = parseNum(val('qty')), total = amount('total', 'Γράψε το συνολικό ποσό σε ευρώ.');
+    if (!(qty > 0)) fail('Γράψε την ποσότητα, για παράδειγμα 1,5.');
+    const day = val('day'); if (!day || day > today()) fail('Διάλεξε ημερομηνία μέχρι σήμερα.');
+    const platform_id = val('platform') || fail('Πρόσθεσε πρώτα μια πλατφόρμα.');
+    let a = form.asset;
+    if (!a && !form.manual) fail('Διάλεξε πρώτα τι αγόρασες.');
+    if (!a) a = { name: val('aname') || fail('Γράψε το όνομα.'), kind: val('akind'), symbol: null, price: amount('aprice', 'Γράψε την τωρινή τιμή ενός τεμαχίου.'), price_at: new Date().toISOString() };
+    const row = { ...t, side: form.side, platform_id, asset_id: a.id || 'new', day, qty, total };
+    // έλεγχος πριν γραφτεί οτιδήποτε: δεν γίνεται να πουλήσεις περισσότερα από όσα έχεις
+    if (!canHold([...S.wealth_trades.filter(x => x.id !== t?.id), row])) fail('Αυτή η κίνηση σημαίνει πώληση περισσότερων τεμαχίων από όσα είχες εκεί εκείνη τη μέρα.');
+    if (!a.id) {
+      const { exchange, ...rest } = a;
+      a = form.asset = S.wealth_assets.find(x => x.symbol && x.symbol === a.symbol) || await save('wealth_assets', rest);
+    }
+    await save('wealth_trades', { ...row, asset_id: a.id }); view = 'invest';
+    if (a.symbol) refreshPrices();
+  };
+  onDelete = async () => {
+    if (!canHold(S.wealth_trades.filter(x => x.id !== t.id))) fail('Δεν σβήνεται, γιατί υπάρχει πώληση που βασίζεται σε αυτή την αγορά. Σβήσε πρώτα την πώληση.');
+    await remove('wealth_trades', t.id);
+  };
+}
+function canHold(trades) {
+  const held = {};
+  for (const t of [...trades].sort((a, b) => a.day.localeCompare(b.day) || (a.side === b.side ? 0 : a.side === 'buy' ? -1 : 1))) {
+    const k = t.platform_id + '|' + t.asset_id, q = Number(t.qty);
+    held[k] = (held[k] || 0) + (t.side === 'buy' ? q : -q);
+    if (held[k] < -1e-9 * Math.max(1, q)) return false;
+  }
+  return true;
+}
+
+let searchNo = 0;
+function search(q) {
+  clearTimeout(search.t); const no = ++searchNo, box = $('#found');
+  if (q.trim().length < 2) { box.innerHTML = ''; return; }
+  search.t = setTimeout(async () => {
+    box.innerHTML = '<p class="soft small">Ψάχνω…</p>';
+    let html;
+    try {
+      const r = await store.search(q); form.results = r;
+      html = r.length ? `<div class="found">${r.map((x, i) => `<button type="button" class="item" data-act="pickFound" data-id="${i}"><span>${esc(x.name)}<div class="soft small">${KINDS[x.kind]}, ${esc(x.symbol)}</div></span><span class="soft small">${esc(x.exchange)}</span></button>`).join('')}</div>` : '<p class="soft small">Δεν βρέθηκε κάτι. Δοκίμασε το σύμβολο ή το ISIN.</p>';
+    } catch (e) { console.error(e); html = '<p class="err">Η αναζήτηση δεν απάντησε. Δοκίμασε ξανά ή γράψ’ το εσύ.</p>'; }
+    if (no === searchNo && $('#found')) $('#found').innerHTML = html;
+  }, 400);
+}
+
+function placeForm(p) {
+  sheet(p ? esc(p.name) : 'Νέα πλατφόρμα', `<label>Όνομα<input name="name" maxlength="60" value="${esc(p?.name)}"></label>
+    <label>Μετρητά που έχεις εκεί τώρα, σε €<input name="cash" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${p && Number(p.cash) ? inputNum(p.cash) : ''}"></label>` + saveBtn() + delBtn(p));
+  onSave = async () => {
+    const name = val('name') || fail('Γράψε ένα όνομα.'), cash = val('cash') ? parseNum(val('cash'), true) : 0;
+    if (Number.isNaN(cash)) fail('Το ποσό δεν διαβάζεται. Γράψε το σαν 1250,50.');
+    if (S.wealth_platforms.some(x => x.id !== p?.id && x.name === name)) fail('Υπάρχει ήδη πλατφόρμα με αυτό το όνομα.');
+    await save('wealth_platforms', { ...p, name, cash }); await snapshot();
+  };
+  onDelete = async () => {
+    if (S.wealth_trades.some(t => t.platform_id === p.id)) fail('Δεν σβήνεται, γιατί έχει αγορές. Σβήσε πρώτα τις κινήσεις της.');
+    await remove('wealth_platforms', p.id);
+  };
+}
+
+function monthForm(m) {
+  const s = m && S.wealth_snapshots.find(x => x.month.startsWith(m)), cur = m === thisMonth();
+  if (cur) { toast('Ο τρέχων μήνας υπολογίζεται μόνος του.'); return; }
+  sheet(m ? monthName(m) : 'Παλιός μήνας', `${m ? '' : `<label>Μήνας<input name="m" type="month" max="${addMonth(thisMonth(), -1)}" value="${addMonth(thisMonth(), -1)}"></label>`}
+    <label>Συνολική περιουσία στο τέλος του μήνα, σε €<input name="total" inputmode="decimal" autocomplete="off" value="${inputNum(s?.total)}"></label>` + saveBtn() + delBtn(m));
+  onSave = async () => {
+    const mm = m || val('m'); if (!/^\d{4}-\d{2}$/.test(mm) || mm >= thisMonth()) fail('Διάλεξε έναν μήνα που έχει τελειώσει. Μορφή: 2026-11.');
+    await save('wealth_snapshots', { month: mm + '-01', total: amount('total', 'Γράψε ένα ποσό.'), parts: {}, manual: true, updated_at: new Date().toISOString() });
+  };
+  onDelete = () => remove('wealth_snapshots', m + '-01');
+}
+
+function assetForm(a) {
+  const pos = (positions() || []).filter(p => p.asset_id === a.id);
+  sheet(esc(a.name), `<p class="soft small">${KINDS[a.kind]}${a.symbol ? `, ${esc(a.symbol)}. Η τιμή έρχεται αυτόματα.` : '. Την τιμή τη γράφεις εσύ.'}</p>
+    ${pos.map(p => `<div class="item num"><span>${esc(S.wealth_platforms.find(x => x.id === p.platform_id)?.name)}<div class="soft small">${qtyF(+p.qty.toFixed(8))} τεμ., μέσο κόστος ${eur(p.cost / p.qty)}</div></span><span><b>${eur(p.value)}</b><div class="small ${tone(p.value - p.cost)}">${signed(p.value - p.cost)}</div></span></div>`).join('')}
+    ${a.symbol ? '' : `<label>Τιμή ενός τεμαχίου τώρα, σε €<input name="price" inputmode="decimal" autocomplete="off" value="${inputNum(a.price)}"></label>` + saveBtn()}`);
+  onDelete = null;
+  onSave = a.symbol ? null : async () => { await save('wealth_assets', { ...a, price: amount('price', 'Γράψε την τιμή.'), price_at: new Date().toISOString() }); await snapshot(); };
+}
+
+// ---------- Κουμπιά ----------
+const find = (t, id) => S[t].find(x => x.id === id);
+const ACTS = {
+  tab: id => { view = id; render(); scrollTo(0, 0); }, add: addMenu, close: () => dlg.close(), refresh: () => refreshPrices(true),
+  pick: id => { picked = id; render(); }, month: k => { month = addMonth(month, Number(k)); render(); },
+  newEntry: () => { fresh(); entryForm(); }, editEntry: id => { fresh(); entryForm(find('wealth_entries', id)); },
+  newTrade: () => { fresh(); tradeForm(); }, editTrade: id => { fresh(); tradeForm(find('wealth_trades', id)); },
+  cashMenu: () => { view = 'places'; dlg.close(); render(); scrollTo(0, 0); }, editPlace: id => placeForm(find('wealth_platforms', id)),
+  pastMonth: () => monthForm(), editMonth: id => monthForm(id), asset: id => assetForm(find('wealth_assets', id)),
+  segEntry: id => { form.kind = id; form.draw(); }, segTrade: id => { form.side = id; form.draw(); },
+  pickFound: i => { form.asset = { ...form.results[i], price: null }; const same = S.wealth_assets.find(a => a.symbol === form.asset.symbol); if (same) form.asset = same; form.draw(); },
+  useAsset: id => { form.asset = find('wealth_assets', id); form.draw(); }, clearAsset: () => { form.asset = null; form.manual = false; form.draw(); },
+  manualAsset: () => { form.manual = true; form.draw(); }, autoAsset: () => { form.manual = false; form.draw(); },
+  logout: async () => { await sb.auth.signOut({ scope: 'local' }); },
+  mode: id => login(id),
+};
+const fresh = () => { dlg.innerHTML = ''; };
+document.addEventListener('click', e => {
+  if (e.target === dlg) { dlg.close(); return; }
+  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  if (b.dataset.act === 'delete') {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Σίγουρα; Πάτα ξανά για διαγραφή'; return; }
+    run(b, onDelete); return;
+  }
+  ACTS[b.dataset.act](b.dataset.id);
+});
+document.addEventListener('keydown', e => { const g = e.target.closest?.('g[data-act]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACTS[g.dataset.act](g.dataset.id); } });
+dlg.addEventListener('input', e => { if (e.target.name === 'q') search(e.target.value); });
+dlg.addEventListener('submit', e => { e.preventDefault(); if (onSave) run(dlg.querySelector('[type=submit]'), onSave); });
+async function run(btn, fn) {
+  const err = dlg.querySelector('.err[role=alert]'); err.hidden = true; btn.disabled = true;
+  try { await fn(); dlg.close(); render(); await snapshot(); render(); }
+  catch (e) { if (!e.mine) console.error(e); err.textContent = e.mine ? e.message : 'Δεν αποθηκεύτηκε. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.'; err.hidden = false; }
+  btn.disabled = false;
+}
+
+// ---------- Είσοδος ----------
+function login(mode = 'in', note = '') {
+  ready = false; $('#nav').hidden = true;
+  const up = mode === 'up';
+  $('#app').innerHTML = `<form class="login" id="login"><h2 style="font-size:28px">Περιουσία</h2><p class="soft">${up ? 'Φτιάξε τον λογαριασμό σου. Τα στοιχεία σου θα τα βλέπεις μόνο εσύ.' : 'Μπες για να δεις τα στοιχεία σου.'}</p>
+    <label>Email<input name="email" type="email" autocomplete="username" required></label>
+    <label>Κωδικός${up ? ' (τουλάχιστον 10 χαρακτήρες)' : ''}<input name="password" type="password" autocomplete="${up ? 'new' : 'current'}-password" minlength="${up ? 10 : 1}" required></label>
+    <p class="err" role="alert" ${note ? '' : 'hidden'}>${esc(note)}</p>
+    <button class="main">${up ? 'Δημιουργία λογαριασμού' : 'Είσοδος'}</button>
+    <button type="button" class="link" style="margin:12px 0" data-act="mode" data-id="${up ? 'in' : 'up'}">${up ? 'Έχω ήδη λογαριασμό' : 'Πρώτη φορά; Φτιάξε λογαριασμό'}</button></form>`;
+  $('#login').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector('.main'), err = f.querySelector('.err');
+    const cred = { email: f.email.value.trim(), password: f.password.value };
+    btn.disabled = true; err.hidden = true;
+    const { data, error } = up ? await sb.auth.signUp({ ...cred, options: { emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword(cred);
+    btn.disabled = false;
+    if (error) {
+      const c = error.code || '';
+      err.textContent = c === 'invalid_credentials' ? 'Λάθος email ή κωδικός.' : c === 'email_not_confirmed' ? 'Πάτα πρώτα τον σύνδεσμο που σου ήρθε με email.'
+        : c === 'email_address_not_authorized' ? 'Χρησιμοποίησε το email που έχεις στο Supabase. Μόνο εκεί μπορεί να σταλεί η επιβεβαίωση.' : c === 'weak_password' ? 'Ο κωδικός είναι πολύ εύκολος. Δοκίμασε μεγαλύτερο.'
+        : c.includes('rate_limit') ? 'Έγιναν πολλές προσπάθειες. Δοκίμασε ξανά σε μία ώρα.' : 'Δεν έγινε η σύνδεση. Έλεγξε το ίντερνετ και δοκίμασε ξανά.';
+      err.hidden = false;
+    } else if (up && !data.session) {
+      $('#app').innerHTML = `<div class="login"><h2>Δες το email σου</h2><p>Σου στείλαμε έναν σύνδεσμο στο ${esc(cred.email)}. Πάτησέ τον μία φορά και μετά γύρνα εδώ για να μπεις. Αν η σελίδα που ανοίγει δείξει σφάλμα, δεν πειράζει, η επιβεβαίωση έχει γίνει.</p><button class="main" data-act="mode" data-id="in">Πάω στην είσοδο</button></div>`;
+    }
+  };
+}
+
+let loading = false;
+async function start() {
+  if (ready || loading) return;
+  loading = true;
+  $('#app').innerHTML = '<p class="empty">Φορτώνω…</p>';
+  try {
+    await store.all();
+    if (!S.wealth_platforms.length && !S.wealth_trades.length && !S.wealth_snapshots.length) for (const name of ['Revolut', 'Trade Republic', 'Snappi']) await save('wealth_platforms', { name, cash: 0 });
+    ready = true; render(); refreshPrices().catch(console.error);
+  } catch (e) {
+    console.error(e);
+    $('#app').innerHTML = '<div class="empty"><p>Δεν φορτώθηκαν τα στοιχεία σου. Έλεγξε τη σύνδεσή σου.</p><button class="main" onclick="location.reload()">Δοκίμασε ξανά</button></div>';
+  }
+  loading = false;
+}
+
+function demoData() {
+  const P = [['Trade Republic', 1240.5], ['Revolut', 860], ['Snappi', 3500]].map(([name, cash], i) => ({ id: 'p' + i, name, cash }));
+  const A = [['etf', 'Vanguard FTSE All-World', 'VWCE.DE', 170.66], ['crypto', 'Bitcoin', 'BTC-EUR', 43700], ['stock', 'Apple', 'AAPL', 320.44]].map(([kind, name, symbol, price], i) => ({ id: 'a' + i, kind, name, symbol, price, price_at: new Date().toISOString() }));
+  const T = [], E = [], M = [], cur = thisMonth();
+  for (let i = 7; i >= 0; i--) {
+    const m = addMonth(cur, -i), day = m + '-01';
+    T.push({ id: 't' + i, platform_id: 'p0', asset_id: 'a0', side: 'buy', day, qty: 2, total: 296 + (7 - i) * 5 });
+    E.push({ id: 'i' + i, kind: 'income', day, category: 'Μισθός', amount: 1450, note: '' }, { id: 'h' + i, kind: 'expense', day, category: 'Σπίτι', amount: 420, note: 'Ενοίκιο' },
+      { id: 's' + i, kind: 'expense', day, category: 'Σούπερ μάρκετ', amount: 210 + i * 9, note: '' }, { id: 'l' + i, kind: 'expense', day, category: 'Λογαριασμοί', amount: 95 + (i % 3) * 14, note: '' }, { id: 'f' + i, kind: 'expense', day, category: 'Φαγητό έξω', amount: 80 + (i % 4) * 17, note: '' });
+    if (i) M.push({ month: day, total: 6100 + (7 - i) * 455 + [0, 60, -140, 90, 20, -180, 70][7 - i] });
+  }
+  T.push({ id: 'tb', platform_id: 'p1', asset_id: 'a1', side: 'buy', day: addMonth(cur, -5) + '-10', qty: .02, total: 980 }, { id: 'ts', platform_id: 'p1', asset_id: 'a2', side: 'buy', day: addMonth(cur, -3) + '-12', qty: 2, total: 561 });
+  Object.assign(S, { wealth_platforms: P, wealth_assets: A, wealth_trades: T, wealth_entries: E, wealth_snapshots: M });
+}
+
+if (DEMO) { demoData(); start(); }
+else sb.auth.onAuthStateChange((_event, session) => {
+  // έξω από το callback, γιατί το supabase-js κρατά κλείδωμα όσο τρέχει
+  setTimeout(() => {
+    if (session) start();
+    else { TABLES.forEach(t => S[t] = []); if (dlg.open) dlg.close(); login(); }
+  }, 0);
+});
+</script>
+</body>
+</html>
