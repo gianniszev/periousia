@@ -219,6 +219,10 @@ const WORDS = [
   ['Διάλεξε από πού και προς τα πού.', 'Choose where from and where to.', 'Choisis le compte de départ et celui d’arrivée.'],
   ['Διάλεξε δύο διαφορετικούς λογαριασμούς.', 'Choose two different accounts.', 'Choisis deux comptes différents.'],
   ['Χρειάζονται τουλάχιστον δύο λογαριασμοί.', 'You need at least two accounts.', 'Il faut au moins deux comptes.'],
+  // αυτόματος τόκος
+  ['Μπαίνουν μόνοι τους στα μετρητά κάθε 1η του μήνα.', 'Added to your cash automatically on the 1st of each month.', 'Ils s’ajoutent tout seuls à tes liquidités le 1er de chaque mois.'],
+  ['Ως τώρα μαζεύτηκαν {0}.', 'So far {0} has built up.', '{0} accumulés jusqu’ici.'],
+  ['αυτόματα για {0}', 'automatic, for {0}', 'automatique, pour {0}'],
   // στήλες στο Excel
   ['Μήνες', 'Months', 'Mois par mois'],
   ['Σύμβολο', 'Symbol', 'Symbole'],

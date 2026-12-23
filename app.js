@@ -388,7 +388,7 @@ function money() {
   const versus = (label, now, was) => { const d = now - was, x = eur(Math.abs(d)); return `<div class="small soft num">${Math.abs(d) < .005 ? T`${label}: ίδια με ${prevName}` : d > 0 ? T`${label}: ${x} περισσότερα από ${prevName}` : T`${label}: ${x} λιγότερα από ${prevName}`}</div>`; };
   const account = id => S.wealth_platforms.find(p => p.id === id)?.name;
   const row = (act, e, title, sub, cls, sum) => `<button class="item" data-act="${act}" data-id="${e.id}"><span>${esc(title)}<div class="soft small">${sub.filter(Boolean).map(esc).join(', ')}</div></span><span class="num ${cls}">${sum}</span></button>`;
-  const line = e => e.kind ? row('editEntry', e, T(e.category), [dayName(e.day), account(e.platform_id), e.note], e.kind === 'income' ? 'up' : '', (e.kind === 'income' ? '+' : '-') + eur(Number(e.amount)))
+  const line = e => e.kind ? row('editEntry', e, T(e.category), [dayName(e.day), account(e.platform_id), e.interest_month && T`αυτόματα για ${ton(e.interest_month.slice(0, 7))}`, e.note], e.kind === 'income' ? 'up' : '', (e.kind === 'income' ? '+' : '-') + eur(Number(e.amount)))
     : row('editTransfer', e, T`Μεταφορά`, [dayName(e.day), T('{0} προς {1}', account(e.from_id) || '?', account(e.to_id) || '?'), e.note], 'soft', eur(Number(e.amount)));
   return `<div class="top"><h1>${T`Έσοδα και έξοδα`}</h1></div>
     <div class="month"><button class="icon" data-act="month" data-id="-1" aria-label="${T`Προηγούμενος μήνας`}">${icon('prev')}</button><b>${monthName(month)}</b>
@@ -416,7 +416,8 @@ function interestRow(p) {
   const { net } = interest(Number(p.cash), p.tiers);
   const rates = p.tiers.map(t => num(t.rate, { maximumFractionDigits: 3 }) + '%').join(', ');
   return `<div class="num" style="border-top:1px solid var(--line);padding-top:12px"><div style="display:flex;justify-content:space-between;gap:12px"><span class="soft">${T`Τόκοι περίπου`}</span><span>${T`${eur(net / 12)} τον μήνα`}</span></div>
-    <div class="soft small">${T`${eur(net)} τον χρόνο μετά τον φόρο 15%. Επιτόκια: ${rates}.`}</div></div>`;
+    <div class="soft small">${T`${eur(net)} τον χρόνο μετά τον φόρο 15%. Επιτόκια: ${rates}.`}</div>
+    <div class="soft small" style="margin-top:6px">${T`Μπαίνουν μόνοι τους στα μετρητά κάθε 1η του μήνα.`}${p.accrued_on ? ' ' + T`Ως τώρα μαζεύτηκαν ${eur(Number(p.accrued))}.` : ''}</div></div>`;
 }
 
 // ---------- Φόρμες ----------
@@ -585,6 +586,7 @@ function placeForm(p) {
     });
     // το υπόλοιπο γράφεται μόνο αν το άλλαξες, για να μη σβήσει κίνηση που έγινε στο μεταξύ
     const row = { id: p?.id, name, tiers: tiers.length ? tiers : null };
+    if (p && !tiers.length) Object.assign(row, { accrued: 0, accrued_on: null }); // αν ξαναμπεί επιτόκιο, δεν μετράει το κενό διάστημα
     if (!p || Math.abs(cash - Number(p.cash)) >= .005) row.cash = cash;
     await save('wealth_platforms', row); await snapshot();
   };
@@ -716,6 +718,7 @@ function demoData() {
   const P = [['Trade Republic', 1240.5], ['Revolut', 860], ['Snappi', 3500]].map(([name, cash], i) => ({ id: 'p' + i, name, cash, tiers: name === 'Snappi' ? [{ upto: 2000, rate: 1.25 }, { upto: 9000, rate: 1.75 }, { upto: null, rate: 2.25 }] : null }));
   const A = [['etf', 'Vanguard FTSE All-World', 'VWCE.DE', 170.66], ['crypto', 'Bitcoin', 'BTC-EUR', 43700], ['stock', 'Apple', 'AAPL', 320.44]].map(([kind, name, symbol, price], i) => ({ id: 'a' + i, kind, name, symbol, price, price_at: new Date().toISOString() }));
   const T = [], E = [], M = [], cur = thisMonth();
+  E.push({ id: 'z', kind: 'income', day: cur + '-01', category: DIVIDENDS, amount: 3.64, note: '', platform_id: 'p2', interest_month: addMonth(cur, -1) + '-01' });
   for (let i = 7; i >= 0; i--) {
     const m = addMonth(cur, -i), day = m + '-01';
     T.push({ id: 't' + i, platform_id: 'p0', asset_id: 'a0', side: 'buy', day, qty: 2, total: 296 + (7 - i) * 5 });
@@ -724,7 +727,7 @@ function demoData() {
     if (i) M.push({ month: day, total: 6100 + (7 - i) * 455 + [0, 60, -140, 90, 20, -180, 70][7 - i], gain: [0, 24, -31, 18, 55, -12, 120][7 - i] });
   }
   T.push({ id: 'tb', platform_id: 'p1', asset_id: 'a1', side: 'buy', day: addMonth(cur, -5) + '-10', qty: .02, total: 980 }, { id: 'ts', platform_id: 'p1', asset_id: 'a2', side: 'buy', day: addMonth(cur, -3) + '-12', qty: 2, total: 561 });
-  Object.assign(S, { wealth_platforms: P, wealth_assets: A, wealth_trades: T, wealth_entries: E, wealth_transfers: [{ id: 'm0', from_id: 'p1', to_id: 'p2', day: cur + '-01', amount: 200, note: '' }], wealth_snapshots: M });
+  Object.assign(S, { wealth_platforms: P.map(p => p.tiers ? { ...p, accrued: 2.61, accrued_on: today() } : p), wealth_assets: A, wealth_trades: T, wealth_entries: E, wealth_transfers: [{ id: 'm0', from_id: 'p1', to_id: 'p2', day: cur + '-01', amount: 200, note: '' }], wealth_snapshots: M });
 }
 
 if (DEMO) { demoData(); start(); }
